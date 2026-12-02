@@ -143,15 +143,22 @@ function simulate(){
   G.forEach(g=>{const w=winner(g);if(w){const W=w==="a"?g.a:g.b,L=w==="a"?g.b:g.a;base[W].w++;base[L].l++}else{open.push(g);base[g.a].left++;base[g.b].left++}});
   const N=1<<open.length,made={},bye={};IDS.forEach(k=>{made[k]=0;bye[k]=0});
   let ptsCut=0,ptsBye=0;
+  // Strict clinch/elimination: a tie in record only counts as settled once every game has real scores entered.
+  const final=G.every(scoredByScore),sIn={},sBye={},sOut={};IDS.forEach(k=>{sIn[k]=true;sBye[k]=true;sOut[k]=true});
   for(let m=0;m<N;m++){
     const w={};IDS.forEach(k=>w[k]=base[k].w);let pr=1;
     open.forEach((g,i)=>{const bw=(m>>i)&1;w[bw?g.b:g.a]++;pr*=bw?1-g.p:g.p});
     const r=order(IDS.map(k=>({k,w:w[k],pf:base[k].pf})));
     r.forEach((x,i)=>{if(i<6)made[x.k]+=pr;if(i<2)bye[x.k]+=pr});
+    IDS.forEach(k=>{
+      const above=IDS.filter(o=>o!==k&&(w[o]>w[k]||(w[o]===w[k]&&(!final||base[o].pf>base[k].pf)))).length;
+      const strictlyAbove=IDS.filter(o=>o!==k&&(w[o]>w[k]||(final&&w[o]===w[k]&&base[o].pf>base[k].pf))).length;
+      if(above>=6)sIn[k]=false;if(above>=2)sBye[k]=false;if(strictlyAbove<6)sOut[k]=false;
+    });
     if(r[5].w===r[6].w)ptsCut+=pr;
     if(r[1].w===r[2].w)ptsBye+=pr;
   }
-  return{base,open,N:1,count:N,made,bye,ptsCut,ptsBye,rank:order(Object.values(base))};
+  return{base,open,N:1,count:N,sIn,sBye,sOut,made,bye,ptsCut,ptsBye,rank:order(Object.values(base))};
 }
 
 function recBefore(k,wk){
@@ -183,15 +190,15 @@ function renderStand(){
   document.getElementById("tbody").innerHTML=r.rank.map((x,i)=>{
     const k=x.k,p=pct(k),b=Math.round(100*r.bye[k]/r.N);
     let tag;
-    if(r.bye[k]>.99999)tag=`<span class="tag bye">Bye clinched</span>`;
-    else if(r.made[k]>.99999)tag=`<span class="tag in">Clinched</span>`+(b>0?` <span class="own">${b}% bye</span>`:"");
-    else if(r.made[k]<1e-9)tag=`<span class="tag outt">Out</span>`;
+    if(r.sBye[k])tag=`<span class="tag bye">Bye clinched</span>`;
+    else if(r.sIn[k])tag=`<span class="tag in">Clinched</span>`+(b>0?` <span class="own">${b}% bye</span>`:"");
+    else if(r.sOut[k])tag=`<span class="tag outt">Out</span>`;
     else tag=i<2?`<span class="tag bye">Bye spot</span>`:i<6?`<span class="tag in">In for now</span>`:`<span class="own">Outside</span>`;
     return `<tr class="${i===5?"cut":""}"><td class="seed">${i+1}</td>
       <td>${esc(T[k].n)}<br><span class="own">${esc(T[k].o)}</span></td>
       <td class="n">${x.w}-${x.l}${x.left?`<br><span class="own">${x.left} open</span>`:""}</td>
       <td class="n hide-s">${fmt(x.pf)}</td><td>${tag}</td>
-      <td class="n">${p}%<div class="bar"><i style="width:${p}%"></i></div></td></tr>`;
+      <td class="n">${p===100&&!r.sIn[k]?"&gt;99":p===0&&!r.sOut[k]?"&lt;1":p}%<div class="bar"><i style="width:${p}%"></i></div></td></tr>`;
   }).join("");
   renderNotes(r);
 }
