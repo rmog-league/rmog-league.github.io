@@ -205,21 +205,16 @@ function renderStand(){
 
 function renderNotes(r){
   const out=[],rank=r.rank;
-  const tiesAt=(a,b)=>{if(rank[a].w!==rank[b].w)return null;return rank.filter(x=>x.w===rank[a].w)};
+  const tiesAt=(a,b)=>rank[a].w===rank[b].w?rank.filter(x=>x.w===rank[a].w):null;
+  const live=r.open.length>0||G.some(g=>!scoredByScore(g));
   const desc=(grp,cutIdx,label)=>{
-    const inG=grp.filter(x=>rank.indexOf(x)<=cutIdx),outG=grp.filter(x=>rank.indexOf(x)>cutIdx);
-    const lastIn=inG[inG.length-1],firstOut=outG[0];
-    const gap=lastIn.pf-firstOut.pf;
-    const live=r.open.length>0||G.some(g=>!scoredByScore(g));
-    return `<li><strong>${label}:</strong> ${grp.map(x=>esc(T[x.k].n)).join(", ")} are tied at ${grp[0].w}-${grp[0].l}. ${esc(T[lastIn.k].n)} gets the spot over ${esc(T[firstOut.k].n)} by <strong>${fmt(gap)}</strong> total points.${live?` That gap can still change, because points from Weeks 13–14 count. Enter scores to see the real result.`:""}</li>`;
+    const lastIn=grp.filter(x=>rank.indexOf(x)<=cutIdx).pop(),firstOut=grp.find(x=>rank.indexOf(x)>cutIdx);
+    return `<li><strong>${label}:</strong> ${esc(T[lastIn.k].n)} over ${esc(T[firstOut.k].n)} at ${lastIn.w}-${lastIn.l}, by ${fmt(lastIn.pf-firstOut.pf)} pts${live?" (can still change)":""}.</li>`;
   };
-  const c=tiesAt(5,6);if(c)out.push(desc(c,5,"Last playoff spot"));
-  const b=tiesAt(1,2);if(b)out.push(desc(b,1,"Bye line"));
-  if(r.open.length){
-    out.push(`<li>Given your picks so far, there's a <strong>${Math.round(100*r.ptsCut)}%</strong> chance the 6th spot comes down to total points, and a <strong>${Math.round(100*r.ptsBye)}%</strong> chance the bye line does. Those chances use points scored so far, so a close points race is less certain than the percentages show.</li>`);
-  }
-  if(!out.length)out.push(`<li>No ties in record at the playoff or bye line with these picks, so total points don't matter here.</li>`);
-  out.push(`<li>Current points leaders among contenders: Jose's Joass Team (1,565.84), PNW Fleury (1,555.02), Hard Knocks (1,536.70). Left Hand Up (1,255.10) and Brooks's Best Team (1,326.90) would lose most ties.</li>`);
+  const c=tiesAt(5,6);if(c)out.push(desc(c,5,"Last spot"));
+  const b=tiesAt(1,2);if(b)out.push(desc(b,1,"Bye"));
+  if(r.open.length)out.push(`<li>Chance it comes down to points: last spot ${Math.round(100*r.ptsCut)}%, bye ${Math.round(100*r.ptsBye)}%.</li>`);
+  if(!out.length)out.push(`<li>No ties at the cut lines with these picks.</li>`);
   document.getElementById("notes").innerHTML=`<h3>Tiebreaker watch</h3><ul>${out.join("")}</ul>`;
 }
 
