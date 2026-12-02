@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RMOG Playoff Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: league-office scoreboard — plain, quick, a little loud
+   IDEA: the stadium scoreboard / pick'em sheet you fill in by hand
+   PICTURE: the live projected standings with the playoff cut line drawn across it
+   COLOUR and TYPE: turf green band, white sheet, yellow-flag accent; Barlow Condensed + Barlow
+   LAYOUT: picks on the left, standings + cut line on the right; stacks on phones */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f5f1,#0f1511);--sheet:light-dark(#ffffff,#18201a);--ink:light-dark(#141a15,#eef2ec);
+--mute:light-dark(#5d675f,#9aa69c);--line:light-dark(#dfe3dc,#2a352d);--turf:light-dark(#1f6b3a,#1b4f2e);
+--turf2:light-dark(#185a30,#153f25);--flag:#ffd400;--win:light-dark(#1f6b3a,#4fc27a);--out:light-dark(#b3261e,#ff7a70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.cond{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;letter-spacing:.01em}
+.top{background:repeating-linear-gradient(90deg,var(--turf) 0 80px,var(--turf2) 80px 160px);color:#fff;padding:28px max(5vw,16px) 24px}
+.top h1{margin:0;font-size:clamp(32px,5vw,48px);line-height:1.05}
+.top p{margin:6px 0 0;max-width:70ch;color:#e3efe6}
+.wrap{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 48px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:24px;align-items:start}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.stand{order:-1}}
+.card{background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:18px}
+.card h2{margin:0 0 4px;font-size:26px;line-height:1.1}
+.sub{color:var(--mute);font-size:14px;margin:0 0 12px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+button{font:600 15px Barlow,sans-serif;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--sheet);color:var(--ink);padding:8px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--flag);outline-offset:2px}
+.week h3{font-size:22px;margin:18px 0 8px}
+.game{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;overflow:hidden}
+.side{display:grid;grid-template-columns:minmax(0,1fr) 88px;align-items:center;border-top:1px solid var(--line)}
+.side:first-child{border-top:0}
+.pick{border:0;border-radius:0;text-align:left;display:flex;align-items:center;gap:10px;width:100%;background:transparent;padding:10px 12px}
+.pick .nm{flex:1}.pick .rec{color:var(--mute);font-weight:500;font-size:13px;white-space:nowrap}
+.pick .chk{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:13px;color:#fff}
+.side.won{background:light-dark(#e7f4ea,#1d3524)}.side.won .chk{background:var(--win);border-color:var(--win)}
+.side.lost .nm{color:var(--mute);text-decoration:line-through}
+.side input{width:76px;font:16px Barlow,sans-serif;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);text-align:right;margin-right:10px}
+.proj{font-size:12px;color:var(--mute);padding:4px 12px 6px;border-top:1px dashed var(--line)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font:600 12px Barlow,sans-serif;color:var(--mute);text-align:left;padding:6px 6px;border-bottom:2px solid var(--line)}
+td{padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.cut td{border-bottom:3px solid var(--flag)}
+.seed{font-family:"Barlow Condensed",sans-serif;font-size:20px;width:32px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.bye{background:var(--flag);color:#141a15}.in{background:light-dark(#e7f4ea,#1d3524);color:var(--win)}.outt{background:light-dark(#fbe9e7,#3a1f1d);color:var(--out)}
+.own{color:var(--mute);font-size:13px}
+.bar{height:6px;border-radius:4px;background:var(--line);margin-top:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--win)}
+.legend{font-size:13px;color:var(--mute);margin-top:10px}
+.notes{margin-top:16px;border-left:4px solid var(--flag);padding:10px 14px;background:light-dark(#fffbe0,#2a2714);border-radius:0 8px 8px 0}
+.notes h3{margin:0 0 6px;font-size:20px}.notes ul{margin:6px 0 0;padding-left:18px}.notes li{margin:4px 0}
+.fine{font-size:13px;color:var(--mute);margin-top:14px}
+@media(max-width:600px){table{font-size:14px}.hide-s{display:none}.side{grid-template-columns:minmax(0,1fr) 80px}}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>RMOG playoff simulator</h1>
+  <p>Pick the winners for Weeks 13 and 14 and see who gets in. Six teams make the playoffs, the top two get byes, and ties in record are broken by total points scored.</p>
+</header>
+
+<main class="wrap">
+  <section class="card picks">
+    <h2>Make your picks</h2>
+    <p class="sub">Tap a team to pick it. Enter both scores to decide a game by the actual score and count those points toward the tiebreaker.</p>
+    <div class="tools">
+      <button id="proj" type="button">Fill Week 13 with ESPN projections</button>
+      <button id="reset" type="button">Clear all picks</button>
+    </div>
+    <div id="games"></div>
+  </section>
+
+  <section class="card stand">
+    <h2>Projected standings</h2>
+    <p class="sub" id="status"></p>
+    <table>
+      <thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n hide-s">Points</th><th>Status</th><th class="n">Playoff chance</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <p class="legend">The yellow line is the playoff cut. "Playoff chance" is the chance the team makes the playoffs, given your picks. For games you haven't picked, Week 13 uses ESPN's projected scores and Week 14 counts each game as a coin flip.</p>
+    <div class="notes" id="notes"></div>
+    <p class="fine">Starting records and points are through Week 12. For unpicked Week 13 games, win chances come from ESPN's projected scores (a 16-point projected edge is about a 68% favorite). Week 14 has no projections yet, so each game there is 50/50. Unentered scores count as 0 extra points, so tiebreakers use points scored so far plus any scores you enter.</p>
+  </section>
+</main>
+
+<script>
+{
+const T={
+ HK:{n:"Hard Knocks",o:"Tim",w:8,l:4,pf:1536.7},
+ SWAG:{n:"Swaggy Twaggy",o:"Aaron",w:8,l:4,pf:1500.04},
+ JOSE:{n:"Jose's Joass Team",o:"Jose",w:7,l:5,pf:1565.84},
+ BBT:{n:"Brooks's Best Team",o:"Brooks",w:7,l:5,pf:1326.9},
+ LHU:{n:"Left Hand Up",o:"Tony",w:7,l:5,pf:1255.1},
+ PNW:{n:"PNW Fleury",o:"Tanner",w:6,l:6,pf:1555.02},
+ FJT:{n:"Free justin tucker",o:"John",w:6,l:6,pf:1461.92},
+ FJJ:{n:"Free Josh Jacobs!",o:"Josh",w:4,l:8,pf:1290.74},
+ DDT:{n:"Daniel's Daring Team",o:"Danny",w:4,l:8,pf:1202.62},
+ RRR:{n:"Run Run Ratboy",o:"Colin",w:3,l:9,pf:1340.84}
+};
+const G=[
+ {id:"w13a",wk:13,a:"LHU",b:"RRR",pa:119.2,pb:119.0},
+ {id:"w13b",wk:13,a:"JOSE",b:"HK",pa:112.4,pb:136.7},
+ {id:"w13c",wk:13,a:"FJT",b:"DDT",pa:107.3,pb:89.4},
+ {id:"w13d",wk:13,a:"PNW",b:"BBT",pa:131.9,pb:115.9},
+ {id:"w13e",wk:13,a:"SWAG",b:"FJJ",pa:111.1,pb:80.9},
+ {id:"w14a",wk:14,a:"RRR",b:"FJT"},
+ {id:"w14b",wk:14,a:"JOSE",b:"LHU"},
+ {id:"w14c",wk:14,a:"HK",b:"PNW"},
+ {id:"w14d",wk:14,a:"DDT",b:"SWAG"},
+ {id:"w14e",wk:14,a:"BBT",b:"FJJ"}
+];
+const IDS=Object.keys(T);
+// Chance the first-listed team wins: projected margin over a 35-point spread (normal approx).
+const erf=x=>{const s=Math.sign(x);x=Math.abs(x);const t=1/(1+.3275911*x);return s*(1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x))};
+G.forEach(g=>g.p=g.pa!=null?.5*(1+erf((g.pa-g.pb)/35/Math.SQRT2)):.5);
+let S={pick:{},sc:{}};
+try{const s=JSON.parse(localStorage.getItem("rmogSim")||"null");if(s&&s.pick&&s.sc)S=s}catch(e){}
+const save=()=>{try{localStorage.setItem("rmogSim",JSON.stringify(S))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=v=>{const x=parseFloat(v);return isFinite(x)?x:null};
+const fmt=x=>x.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+
+function scoreOf(g){const s=S.sc[g.id]||{};return{a:num(s.a),b:num(s.b)}}
+function winner(g){const s=scoreOf(g);if(s.a!==null&&s.b!==null&&s.a!==s.b)return s.a>s.b?"a":"b";return S.pick[g.id]||null}
+function scoredByScore(g){const s=scoreOf(g);return s.a!==null&&s.b!==null&&s.a!==s.b}
+
+function baseTable(){
+  const t={};IDS.forEach(k=>t[k]={k,w:T[k].w,l:T[k].l,pf:T[k].pf,left:0});
+  G.forEach(g=>{const s=scoreOf(g);if(s.a!==null)t[g.a].pf+=s.a;if(s.b!==null)t[g.b].pf+=s.b});
+  return t;
+}
+const order=arr=>arr.sort((x,y)=>y.w-x.w||y.pf-x.pf);
+
+function simulate(){
+  const base=baseTable(),open=[];
+  G.forEach(g=>{const w=winner(g);if(w){const W=w==="a"?g.a:g.b,L=w==="a"?g.b:g.a;base[W].w++;base[L].l++}else{open.push(g);base[g.a].left++;base[g.b].left++}});
+  const N=1<<open.length,made={},bye={};IDS.forEach(k=>{made[k]=0;bye[k]=0});
+  let ptsCut=0,ptsBye=0;
+  for(let m=0;m<N;m++){
+    const w={};IDS.forEach(k=>w[k]=base[k].w);let pr=1;
+    open.forEach((g,i)=>{const bw=(m>>i)&1;w[bw?g.b:g.a]++;pr*=bw?1-g.p:g.p});
+    const r=order(IDS.map(k=>({k,w:w[k],pf:base[k].pf})));
+    r.forEach((x,i)=>{if(i<6)made[x.k]+=pr;if(i<2)bye[x.k]+=pr});
+    if(r[5].w===r[6].w)ptsCut+=pr;
+    if(r[1].w===r[2].w)ptsBye+=pr;
+  }
+  return{base,open,N:1,count:N,made,bye,ptsCut,ptsBye,rank:order(Object.values(base))};
+}
+
+function recBefore(k,wk){
+  let w=T[k].w,l=T[k].l;
+  G.forEach(g=>{if(g.wk>=wk||(g.a!==k&&g.b!==k))return;const r=winner(g);if(!r)return;(r==="a"?g.a:g.b)===k?w++:l++});
+  return `${w}-${l}`;
+}
+function renderGames(){
+  const wk=n=>`<div class="week"><h3>Week ${n}</h3>`+G.filter(g=>g.wk===n).map(g=>{
+    const w=winner(g),s=S.sc[g.id]||{};
+    const side=(k,key)=>`<div class="side ${w?(w===key?"won":"lost"):""}">
+      <button class="pick" type="button" data-g="${g.id}" data-s="${key}" aria-pressed="${w===key}">
+        <span class="chk">${w===key?"✓":""}</span><span class="nm">${esc(T[k].n)}</span><span class="rec">${recBefore(k,g.wk)}</span>
+      </button>
+      <input inputmode="decimal" aria-label="${esc(T[k].n)} score" placeholder="score" data-g="${g.id}" data-s="${key}" value="${esc(s[key]??"")}">
+    </div>`;
+    const pj=g.pa!=null?`<div class="proj">ESPN projection: ${esc(T[g.a].n)} ${g.pa} · ${esc(T[g.b].n)} ${g.pb} (${esc(T[g.p>=.5?g.a:g.b].n)} ${Math.round(100*Math.max(g.p,1-g.p))}% to win)</div>`:"";
+    return `<div class="game">${side(g.a,"a")}${side(g.b,"b")}${pj}</div>`;
+  }).join("")+`</div>`;
+  document.getElementById("games").innerHTML=wk(13)+wk(14);
+}
+
+function renderStand(){
+  const r=simulate(),pct=k=>Math.round(100*r.made[k]/r.N);
+  const picked=G.length-r.open.length;
+  document.getElementById("status").textContent=picked===G.length
+    ?"All 10 games picked. This is the final regular-season table for your picks."
+    :`${picked} of 10 games picked. Records include your picks only; ${r.open.length} game${r.open.length===1?"":"s"} still open (${r.count.toLocaleString()} possible outcomes).`;
+  document.getElementById("tbody").innerHTML=r.rank.map((x,i)=>{
+    const k=x.k,p=pct(k),b=Math.round(100*r.bye[k]/r.N);
+    let tag;
+    if(r.bye[k]>.99999)tag=`<span class="tag bye">Bye clinched</span>`;
+    else if(r.made[k]>.99999)tag=`<span class="tag in">Clinched</span>`+(b>0?` <span class="own">${b}% bye</span>`:"");
+    else if(r.made[k]<1e-9)tag=`<span class="tag outt">Out</span>`;
+    else tag=i<2?`<span class="tag bye">Bye spot</span>`:i<6?`<span class="tag in">In for now</span>`:`<span class="own">Outside</span>`;
+    return `<tr class="${i===5?"cut":""}"><td class="seed">${i+1}</td>
+      <td>${esc(T[k].n)}<br><span class="own">${esc(T[k].o)}</span></td>
+      <td class="n">${x.w}-${x.l}${x.left?`<br><span class="own">${x.left} open</span>`:""}</td>
+      <td class="n hide-s">${fmt(x.pf)}</td><td>${tag}</td>
+      <td class="n">${p}%<div class="bar"><i style="width:${p}%"></i></div></td></tr>`;
+  }).join("");
+  renderNotes(r);
+}
+
+function renderNotes(r){
+  const out=[],rank=r.rank;
+  const tiesAt=(a,b)=>{if(rank[a].w!==rank[b].w)return null;return rank.filter(x=>x.w===rank[a].w)};
+  const desc=(grp,cutIdx,label)=>{
+    const inG=grp.filter(x=>rank.indexOf(x)<=cutIdx),outG=grp.filter(x=>rank.indexOf(x)>cutIdx);
+    const lastIn=inG[inG.length-1],firstOut=outG[0];
+    const gap=lastIn.pf-firstOut.pf;
+    const live=r.open.length>0||G.some(g=>!scoredByScore(g));
+    return `<li><strong>${label}:</strong> ${grp.map(x=>esc(T[x.k].n)).join(", ")} are tied at ${grp[0].w}-${grp[0].l}. ${esc(T[lastIn.k].n)} gets the spot over ${esc(T[firstOut.k].n)} by <strong>${fmt(gap)}</strong> total points.${live?` That gap can still change, because points from Weeks 13–14 count. Enter scores to see the real result.`:""}</li>`;
+  };
+  const c=tiesAt(5,6);if(c)out.push(desc(c,5,"Last playoff spot"));
+  const b=tiesAt(1,2);if(b)out.push(desc(b,1,"Bye line"));
+  if(r.open.length){
+    out.push(`<li>Given your picks so far, there's a <strong>${Math.round(100*r.ptsCut)}%</strong> chance the 6th spot comes down to total points, and a <strong>${Math.round(100*r.ptsBye)}%</strong> chance the bye line does. Those chances use points scored so far, so a close points race is less certain than the percentages show.</li>`);
+  }
+  if(!out.length)out.push(`<li>No ties in record at the playoff or bye line with these picks, so total points don't matter here.</li>`);
+  out.push(`<li>Current points leaders among contenders: Jose's Joass Team (1,565.84), PNW Fleury (1,555.02), Hard Knocks (1,536.70). Left Hand Up (1,255.10) and Brooks's Best Team (1,326.90) would lose most ties.</li>`);
+  document.getElementById("notes").innerHTML=`<h3>Tiebreaker watch</h3><ul>${out.join("")}</ul>`;
+}
+
+function all(){renderGames();renderStand();save()}
+
+document.getElementById("games").addEventListener("click",e=>{
+  const btn=e.target.closest(".pick");if(!btn)return;
+  const id=btn.dataset.g,s=btn.dataset.s;
+  S.pick[id]=S.pick[id]===s?null:s;
+  all();
+  const f=document.querySelector(`.pick[data-g="${id}"][data-s="${s}"]`);if(f)f.focus();
+});
+document.getElementById("games").addEventListener("change",e=>{
+  const inp=e.target.closest("input");if(!inp)return;
+  const id=inp.dataset.g;S.sc[id]=S.sc[id]||{};S.sc[id][inp.dataset.s]=inp.value.trim();
+  all();
+});
+document.getElementById("reset").addEventListener("click",()=>{S={pick:{},sc:{}};all()});
+document.getElementById("proj").addEventListener("click",()=>{G.filter(g=>g.pa!=null).forEach(g=>S.pick[g.id]=g.pa>=g.pb?"a":"b");all()});
+all();
+}
+</script>
+</body>
+</html>
